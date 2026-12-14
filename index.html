@@ -2921,6 +2921,10 @@ function abreTecladoGrande(alvo, c){
   var mostra = function(){ visor.textContent = c[alvo] || (alvo === "freq" ? "---.---" : "----"); };
   mostra();
   $$("#tecladoGrande [data-tg]").forEach(function(b){
+    /* clona o botao para descartar ouvintes acumulados de aberturas anteriores */
+    var limpo = b.cloneNode(true);
+    b.parentNode.replaceChild(limpo, b);
+    b = limpo;
     b.addEventListener("click", function(){
       var k = b.getAttribute("data-tg");
       if (k === "fechar"){ box.style.display = "none"; desenhaCopias(); return; }
@@ -2933,15 +2937,13 @@ function abreTecladoGrande(alvo, c){
       /* completa o transponder com 4 digitos: fecha e abre a frequencia na sequencia */
       var soDigitos = String(c[alvo] || "").replace(/\D/g, "");
       if (alvo === "transponder" && soDigitos.length >= 4){
-        setTimeout(function(){
-          box.style.display = "none";
-          desenhaCopias();
-          setTimeout(function(){ abreTecladoGrande("freq", c); }, 350);
-        }, 250);
+        box.style.display = "none";
+        desenhaCopias();
+        setTimeout(function(){ abreTecladoGrande("freq", c); }, 120);
       }
       /* completa a frequencia com 5 digitos: fecha e volta para a copia */
       if (alvo === "freq" && soDigitos.length >= 5){
-        setTimeout(function(){ box.style.display = "none"; desenhaCopias(); }, 250);
+        box.style.display = "none"; desenhaCopias();
       }
     });
   });
