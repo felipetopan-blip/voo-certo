@@ -1620,30 +1620,35 @@ $("#salvaVoo").addEventListener("click", function(){
   v.instrucao = (document.getElementById("vInstrucao") || {value:"nao"}).value;
   v.anac = ((document.getElementById("vAnac") || {value:""}).value || "").toUpperCase();
   v.inva = (document.getElementById("vInva") || {value:""}).value;
+  /* guarda o trajeto gravado junto do voo */
+  if (typeof TRAJ !== "undefined" && TRAJ.pontos && TRAJ.pontos.length > 1){
+    v.trajeto = { pts: TRAJ.pontos.slice(0, 400), km: trajDistancia() };
+  } else {
+    v.trajeto = null;
+  }
   if (!v.matricula && !v.de && !v.para && !v.acionamento){ toast("Preencha ao menos a matrícula ou a rota"); return; }
   if (isNaN(hhmm(v.acionamento)) && isNaN(hhmm(v.pouso)) && isNaN(hhmm(v.decolagem))){
     toast("Informe ao menos um horário em Zulu"); return;
   }
-  if (typeof dados.editando === "number" && dados.editando < dados.voos.length){
+
+  /* --- um unico caminho: guarda, desenha a lista, depois o resumo --- */
+  var editando = (typeof dados.editando === "number" && dados.editando < dados.voos.length);
+  if (editando){
     dados.voos[dados.editando] = v;
-    try { mostraResumoVoo(v); } catch(e){}
-    try { desenhaHistorico(); } catch(e){}
     dados.editando = null;
-    toast("Voo atualizado");
   } else {
     dados.voos.unshift(v);
-    try { mostraResumoVoo(v); } catch(e){}
-    try { desenhaHistorico(); } catch(e){}
-    toast("Voo salvo");
   }
-  // Um unico salvamento e um unico desenho da lista.
   dados.rascunho = null;
   salva();
   desenhaHistorico();
+  try { mostraResumoVoo(v); } catch(e){}
   desenhaStatus();
+
   var limpa = function(id){ var el = document.getElementById(id); if (el) el.value = ""; };
   ["vMatricula","vDe","vPara","vTipo","vCompanhia","vObs"].forEach(limpa);
-  atualizaCalculos();
+  try { atualizaCalculos(); } catch(e){}
+  toast(editando ? "Voo atualizado" : "Voo salvo");
 });
 $("#limpaCampos").addEventListener("click", function(){
   limpaForm();
@@ -2307,20 +2312,10 @@ function trajConta(){
   try { mapaAtualiza(true); } catch(e){}
 }
 
-function trajGravaToggle(){
-  var b = document.getElementById("trajGrava");
-  if (TRAJ.gravando){
-    if (TRAJ.watch !== null && navigator.geolocation) navigator.geolocation.clearWatch(TRAJ.watch);
-    TRAJ.watch = null; TRAJ.gravando = false;
-    if (b) b.textContent = "Gravar trajeto";
-    trajStatus("parado");
-    toast("Trajeto parado — " + TRAJ.pontos.length + " pontos");
-    trajConta();
-    return;
-  }
+function trajInicia(){
+  if (typeof TRAJ === "undefined" || TRAJ.gravando) return;
   if (!navigator.geolocation){ toast("Este aparelho não informa a localização"); return; }
   TRAJ.gravando = true;
-  if (b) b.textContent = "Parar gravação";
   trajStatus("gravando…");
   TRAJ.watch = navigator.geolocation.watchPosition(function(pos){
     var c = pos.coords;
@@ -2334,13 +2329,27 @@ function trajGravaToggle(){
     }
     TRAJ.pontos.push({ lat:c.latitude, lon:c.longitude, alt:c.altitude||0, t:agora });
     trajConta();
+    try { mapaAtualiza(true); } catch(e){}
     trajStatus("gravando… " + TRAJ.pontos.length + " pontos");
   }, function(err){
     TRAJ.gravando = false;
-    if (b) b.textContent = "Gravar trajeto";
     trajStatus("bloqueado");
     toast("Sem permissão de localização");
   }, { enableHighAccuracy:true, maximumAge:0, timeout:15000 });
+}
+
+function trajPara(){
+  if (typeof TRAJ === "undefined" || !TRAJ.gravando) return;
+  if (TRAJ.watch !== null && navigator.geolocation) navigator.geolocation.clearWatch(TRAJ.watch);
+  TRAJ.watch = null; TRAJ.gravando = false;
+  trajStatus("parado");
+  toast("Trajeto parado — " + TRAJ.pontos.length + " pontos");
+  trajConta();
+}
+
+function trajGravaToggle(){
+  /* interruptor: usado pelo botao, se houver */
+  if (typeof TRAJ !== "undefined" && TRAJ.gravando) trajPara(); else trajInicia();
 }
 
 function trajLimpaTudo(){
@@ -2396,9 +2405,8 @@ $("#btnPouso").addEventListener("click", function(){ marcaAgora("pouso","Pouso")
 $("#btnCorte").addEventListener("click", function(){
   /* o corte encerra o voo: marca a hora e para o cronometro */
   /* ao marcar o corte, para a gravacao do trajeto */
-  if (dados.marcos.corte && !dados.marcos.corte_parou){ }
   if (!dados.marcos.corte && typeof TRAJ !== "undefined" && TRAJ.gravando){
-    trajGravaToggle();
+    try { trajPara(); } catch(e){}
   }
   if (dados.marcos.corte){
     dados.marcos.corte = "";
@@ -2431,9 +2439,9 @@ $("#btnCorte").addEventListener("click", function(){
   salva(); desenhaMarcos(); desenhaDiario();
 });
 $("#btnAcionamento").addEventListener("click", function(){
-  /* ao marcar o acionamento, comeca a gravar o trajeto */
-  if (!dados.marcos.acionamento && typeof trajGravaToggle === "function" && typeof TRAJ !== "undefined" && !TRAJ.gravando){
-    trajGravaToggle();
+  /* ao marcar o acionamento, comeca a gravar o trajeto (nunca reinicia) */
+  if (!dados.marcos.acionamento && typeof TRAJ !== "undefined" && !TRAJ.gravando){
+    try { trajInicia(); } catch(e){}
   }
   if (dados.cronoInicio){
     dados.cronoAcum = cronoSegundos();
