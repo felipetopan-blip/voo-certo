@@ -343,10 +343,10 @@
       <div style="display:flex;gap:8px;margin-top:6px">
         <input id="iniIcaoConsulta" placeholder="ICAO" maxlength="4" autocapitalize="characters"
                style="flex:0 0 92px;text-align:center;font-weight:700;letter-spacing:1px">
-        <button type="button" class="primary" id="abreRotaer" style="flex:1;min-height:42px;font-size:13px;font-weight:700">ROTAER</button>
-        <button type="button" class="primary" id="abreRedemet" style="flex:1;min-height:42px;font-size:13px;font-weight:700">METAR / TAF</button>
+        <button type="button" class="primary" id="abreRotaer" onclick="abreRotaerRedemet('rotaer')" style="flex:1;min-height:42px;font-size:13px;font-weight:700">ROTAER</button>
+        <button type="button" class="primary" id="abreRedemet" onclick="abreRotaerRedemet('redemet')" style="flex:1;min-height:42px;font-size:13px;font-weight:700">METAR / TAF</button>
       </div>
-      <button class="go" id="iniIniciaVoo" style="min-height:54px;font-size:17px;font-weight:800;border-radius:14px;margin-top:4px">Novo voo</button>
+            <button class="go" id="iniIniciaVoo" style="min-height:54px;font-size:17px;font-weight:800;border-radius:14px;margin-top:4px">Novo voo</button>
     </div>
   </section>
 
@@ -1055,10 +1055,6 @@ function vaiPara(aba){
   if (aba === "diario") {
     try {
       puxaTripulacao(); puxaDaIntencaoECopia(); puxaMarcos(); desenhaHistorico();
-  var br = document.getElementById("abreRotaer");
-  if (br) br.addEventListener("click", function(){ abreRotaerRedemet("rotaer"); });
-  var bm = document.getElementById("abreRedemet");
-  if (bm) bm.addEventListener("click", function(){ abreRotaerRedemet("redemet"); });
       if (dados.voos && dados.voos.length) mostraResumoVoo(dados.voos[0]);
       else mostraResumoVoo(null);
     } catch(e){}
@@ -2910,22 +2906,15 @@ function mostraCopiaFinal(c){
 
 
 
-function abreRotaerRedemet(qual){
-  /* Navega pelo proprio link: nao e bloqueado como pop-up e funciona no modo app. */
-  var campo = document.getElementById("iniIcaoConsulta") || document.getElementById("aICAO");
+
+window.abreRotaerRedemet = function(qual){
+  /* Vai direto para a pagina, na mesma aba: o navegador nunca bloqueia. */
+  var campo = document.getElementById("iniIcaoConsulta");
   var icao = String((campo && campo.value) || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
   if (icao.length < 4){ toast("Informe o ICAO (4 letras) para consultar"); return; }
-  var url = (qual === "redemet")
+  window.location.href = (qual === "redemet")
     ? "https://redemet.decea.mil.br/"
     : "https://aisweb.decea.mil.br/?i=aerodromos&codigo=" + icao;
-  /* Um link tocado pelo usuario e sempre permitido pelo navegador. */
-  var a = document.createElement("a");
-  a.href = url;
-  a.target = "_blank";
-  a.rel = "noopener noreferrer";
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
 }
 
 function abreTecladoGrande(alvo, c){
