@@ -1,0 +1,10 @@
+# Voo Certo — configuração da Netlify
+[build]
+  publish = "public"
+  functions = "netlify/functions"
+
+# o app busca em /api/... e o intermediário responde
+[[redirects]]
+  from = "/api/decea"
+  to = "/.netlify/functions/decea"
+  status = 200
