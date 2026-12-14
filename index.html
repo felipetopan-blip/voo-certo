@@ -782,6 +782,22 @@
       </div>
     </div>
 
+
+    <!-- trajeto voado -->
+    <div class="card" id="cardTrajeto">
+      <div class="row" style="justify-content:space-between;margin-bottom:10px">
+        <b>Trajeto voado</b>
+        <span class="muted" id="trajStatus">parado</span>
+      </div>
+      <div class="grid2" style="margin-top:12px">
+        <div><span class="rot">Pontos</span><b id="trajPontos">—</b></div>
+        <div><span class="rot">Distância</span><b id="trajDist">—</b></div>
+      </div>
+      <canvas id="trajTela" width="600" height="360"
+              style="width:100%;height:auto;margin-top:10px;background:#f4f7fb;border:1px solid var(--line);border-radius:12px"></canvas>
+      <div class="muted" id="trajNota" style="margin-top:8px;font-size:12px"></div>
+    </div>
+
     <div class="card" id="resumoVoo"></div>
 
     <h2 style="margin-top:26px">Histórico de voos</h2>
@@ -2173,6 +2189,107 @@ function marcoHora(campo){
   if (isNaN(m)) return "--:-- Z";
   return dois(Math.floor(m/60)) + ":" + dois(m%60) + " Z";
 }
+
+/* ---------- trajeto voado (GPS) ---------- */
+var TRAJ = { gravando:false, watch:null, pontos:[] };
+
+function trajStatus(txt){ var e = document.getElementById("trajStatus"); if (e) e.textContent = txt; }
+
+function trajDistancia(){
+  var d = 0, R = 6371, rad = Math.PI/180;
+  for (var i=1;i<TRAJ.pontos.length;i++){
+    var a = TRAJ.pontos[i-1], b = TRAJ.pontos[i];
+    var dLat = (b.lat-a.lat)*rad, dLon = (b.lon-a.lon)*rad;
+    var h = Math.sin(dLat/2)*Math.sin(dLat/2) +
+            Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin(dLon/2)*Math.sin(dLon/2);
+    d += 2*R*Math.asin(Math.sqrt(h));
+  }
+  return d;
+}
+
+function trajDesenha(){
+  var cv = document.getElementById("trajTela");
+  if (!cv) return;
+  var g = cv.getContext("2d");
+  g.clearRect(0,0,cv.width,cv.height);
+  var pts = TRAJ.pontos;
+  if (pts.length < 2){
+    g.fillStyle = "#8496ad"; g.font = "20px sans-serif"; g.textAlign = "center";
+    g.fillText(pts.length ? "1 ponto — siga gravando" : "Sem trajeto gravado", cv.width/2, cv.height/2);
+    return;
+  }
+  var minLat=pts[0].lat, maxLat=pts[0].lat, minLon=pts[0].lon, maxLon=pts[0].lon;
+  pts.forEach(function(p){
+    if(p.lat<minLat)minLat=p.lat; if(p.lat>maxLat)maxLat=p.lat;
+    if(p.lon<minLon)minLon=p.lon; if(p.lon>maxLon)maxLon=p.lon;
+  });
+  var pad = 30;
+  var spanLat = (maxLat-minLat)||0.0005, spanLon = (maxLon-minLon)||0.0005;
+  var esc = Math.min((cv.width-2*pad)/spanLon, (cv.height-2*pad)/spanLat);
+  var cx = (cv.width - spanLon*esc)/2, cy = (cv.height - spanLat*esc)/2;
+  var xy = function(p){ return [ cx + (p.lon-minLon)*esc, cv.height - (cy + (p.lat-minLat)*esc) ]; };
+  g.strokeStyle = "#0c6fd6"; g.lineWidth = 3; g.lineJoin = "round"; g.beginPath();
+  pts.forEach(function(p,i2){ var q = xy(p); if (i2===0) g.moveTo(q[0],q[1]); else g.lineTo(q[0],q[1]); });
+  g.stroke();
+  var a = xy(pts[0]), b = xy(pts[pts.length-1]);
+  g.fillStyle = "#128a4b"; g.beginPath(); g.arc(a[0],a[1],7,0,Math.PI*2); g.fill();
+  g.fillStyle = "#c0392b"; g.beginPath(); g.arc(b[0],b[1],7,0,Math.PI*2); g.fill();
+}
+
+function trajConta(){
+  var km = trajDistancia();
+  var e1 = document.getElementById("trajPontos"), e2 = document.getElementById("trajDist");
+  if (e1) e1.textContent = TRAJ.pontos.length;
+  if (e2) e2.textContent = TRAJ.pontos.length > 1 ? (km.toFixed(2) + " km (" + (km/1.852).toFixed(1) + " NM)") : "—";
+  trajDesenha();
+}
+
+function trajGravaToggle(){
+  var b = document.getElementById("trajGrava");
+  if (TRAJ.gravando){
+    if (TRAJ.watch !== null && navigator.geolocation) navigator.geolocation.clearWatch(TRAJ.watch);
+    TRAJ.watch = null; TRAJ.gravando = false;
+    if (b) b.textContent = "Gravar trajeto";
+    trajStatus("parado");
+    toast("Trajeto parado — " + TRAJ.pontos.length + " pontos");
+    trajConta();
+    return;
+  }
+  if (!navigator.geolocation){ toast("Este aparelho não informa a localização"); return; }
+  TRAJ.gravando = true;
+  if (b) b.textContent = "Parar gravação";
+  trajStatus("gravando…");
+  TRAJ.watch = navigator.geolocation.watchPosition(function(pos){
+    var c = pos.coords;
+    var ult = TRAJ.pontos[TRAJ.pontos.length-1];
+    var agora = Date.now();
+    if (ult){
+      var dt = (agora - ult.t) / 1000;
+      var dlat = Math.abs(c.latitude - ult.lat)*111320;
+      var dlon = Math.abs(c.longitude - ult.lon)*111320*Math.cos(c.latitude*Math.PI/180);
+      if (dt < 5 && Math.sqrt(dlat*dlat+dlon*dlon) < 15) return;
+    }
+    TRAJ.pontos.push({ lat:c.latitude, lon:c.longitude, alt:c.altitude||0, t:agora });
+    trajConta();
+    trajStatus("gravando… " + TRAJ.pontos.length + " pontos");
+  }, function(err){
+    TRAJ.gravando = false;
+    if (b) b.textContent = "Gravar trajeto";
+    trajStatus("bloqueado");
+    toast("Sem permissão de localização");
+  }, { enableHighAccuracy:true, maximumAge:0, timeout:15000 });
+}
+
+function trajLimpaTudo(){
+  if (TRAJ.watch !== null && navigator.geolocation) navigator.geolocation.clearWatch(TRAJ.watch);
+  TRAJ.pontos = []; TRAJ.watch = null; TRAJ.gravando = false;
+  var b = document.getElementById("trajGrava");
+  if (b) b.textContent = "Gravar trajeto";
+  trajStatus("parado");
+  trajConta();
+  toast("Trajeto apagado");
+}
+
 function desenhaMarcos(){
   var m = dados.marcos;
   $("#valAcionamento").textContent = marcoHora("acionamento");
@@ -2215,6 +2332,11 @@ $("#btnDecolagem").addEventListener("click", function(){ marcaAgora("decolagem",
 $("#btnPouso").addEventListener("click", function(){ marcaAgora("pouso","Pouso"); });
 $("#btnCorte").addEventListener("click", function(){
   /* o corte encerra o voo: marca a hora e para o cronometro */
+  /* ao marcar o corte, para a gravacao do trajeto */
+  if (dados.marcos.corte && !dados.marcos.corte_parou){ }
+  if (!dados.marcos.corte && typeof TRAJ !== "undefined" && TRAJ.gravando){
+    trajGravaToggle();
+  }
   if (dados.marcos.corte){
     dados.marcos.corte = "";
     toast("Corte apagado");
@@ -2246,6 +2368,10 @@ $("#btnCorte").addEventListener("click", function(){
   salva(); desenhaMarcos(); desenhaDiario();
 });
 $("#btnAcionamento").addEventListener("click", function(){
+  /* ao marcar o acionamento, comeca a gravar o trajeto */
+  if (!dados.marcos.acionamento && typeof trajGravaToggle === "function" && typeof TRAJ !== "undefined" && !TRAJ.gravando){
+    trajGravaToggle();
+  }
   if (dados.cronoInicio){
     dados.cronoAcum = cronoSegundos();
     dados.cronoInicio = null;
