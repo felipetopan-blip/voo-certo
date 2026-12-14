@@ -1576,6 +1576,10 @@ function leCampos(){
   };
 }
 $("#salvaVoo").addEventListener("click", function(){
+  // Evita salvamento em duplicidade quando o toque registra duas vezes.
+  var agora = Date.now();
+  if (this._ultimoToque && (agora - this._ultimoToque) < 1500) return;
+  this._ultimoToque = agora;
   leCampos();
   var v = dados.rascunho;
   v.pic = (document.getElementById("vPic") || {value:""}).value;
@@ -1598,12 +1602,13 @@ $("#salvaVoo").addEventListener("click", function(){
     try { desenhaHistorico(); } catch(e){}
     toast("Voo salvo");
   }
+  // Um unico salvamento e um unico desenho da lista.
   dados.rascunho = null;
-  salva(); desenhaVoos(); desenhaStatus();
-  $("#vMatricula").value = ""; $("#vDe").value = ""; $("#vPara").value = "";
-  $("#vTipo").value = ""; $("#vCompanhia").value = ""; $("#vObs").value = "";
-  $("#hAcion").value = ""; $("#hEst").value = ""; $("#hPouso").value = "";
-  dados.rascunho = null; salva();
+  salva();
+  desenhaHistorico();
+  desenhaStatus();
+  var limpa = function(id){ var el = document.getElementById(id); if (el) el.value = ""; };
+  ["vMatricula","vDe","vPara","vTipo","vCompanhia","vObs"].forEach(limpa);
   atualizaCalculos();
 });
 $("#limpaCampos").addEventListener("click", function(){
