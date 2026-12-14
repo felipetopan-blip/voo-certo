@@ -1,0 +1,77 @@
+VOO CERTO NA NUVEM - COMANDOS
+=============================
+
+Estrutura que voce vai subir:
+
+  nuvem/
+    public/index.html          <- o app
+    netlify/functions/decea.js <- o intermediario que fala com o DECEA
+    netlify.toml               <- configuracao da Netlify
+    README.md                  <- o passo a passo
+
+-----------------------------------------
+OPCAO 1 - Arrastar (mais facil, sem Git)
+-----------------------------------------
+
+1. netlify.com, crie a conta (gratis)
+2. No painel: "Add new site" -> "Deploy manually"
+3. Arraste a pasta "nuvem" inteira para a area de upload
+4. Site settings -> Environment variables, crie as tres:
+     AISWEB_KEY   = sua ApiKey
+     AISWEB_PASS  = sua ApiPass
+     REDEMET_KEY  = sua api_key
+5. Deploys -> "Trigger deploy" -> "Clear cache and deploy site"
+
+Seu app fica em: https://SEU-SITE.netlify.app
+
+-----------------------------------------
+OPCAO 2 - Por Git
+-----------------------------------------
+
+  cd nuvem
+  git init
+  git add .
+  git commit -m "Voo Certo na nuvem"
+  git branch -M main
+  git remote add origin https://github.com/SEU-USUARIO/voo-certo.git
+  git push -u origin main
+
+Depois, na Netlify: "Import an existing project" -> escolha o repositorio.
+Publish directory: public  |  Functions directory: netlify/functions
+
+-----------------------------------------
+AS CHAVES DO DECEA (sem elas nao consulta)
+-----------------------------------------
+
+AISWEB (ROTAER, cartas, NOTAM):
+  aisweb.decea.mil.br -> Publicacoes -> API-AISWEB -> formulario
+  Voce recebe por e-mail: ApiKey e ApiPass
+
+REDEMET (METAR e TAF):
+  api-redemet.decea.mil.br/cadastro-api
+  Voce recebe: api_key
+
+Os dois passam por analise do DECEA - pode levar alguns dias.
+
+-----------------------------------------
+COMO TESTAR A CONSULTA
+-----------------------------------------
+
+Troque SBBI pelo ICAO que quiser e abra no navegador:
+
+  ROTAER: https://SEU-SITE.netlify.app/api/decea?tipo=rotaer&icao=SBBI
+  Cartas: https://SEU-SITE.netlify.app/api/decea?tipo=cartas&icao=SBBI
+  METAR:  https://SEU-SITE.netlify.app/api/decea?tipo=metar&icao=SBBI,SBCT
+  TAF:    https://SEU-SITE.netlify.app/api/decea?tipo=taf&icao=SBBI
+
+Resposta de erro esperada no comeco: {"erro":"chave do AISWEB nao configurada"}
+Isso quer dizer que falta colocar a variavel de ambiente.
+
+-----------------------------------------
+O QUE EU NAO TESTEI
+-----------------------------------------
+
+Nao tenho as chaves do DECEA, entao nao rodei estas chamadas contra a API.
+O formato segue a documentacao oficial, mas se voltar erro, me mande a
+resposta que eu ajusto. As regras de uso e os limites de consulta sao do
+DECEA, nao meus.
