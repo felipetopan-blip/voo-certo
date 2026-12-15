@@ -1106,8 +1106,17 @@ function vaiPara(aba){
   if (aba === "diario") {
     try {
       puxaTripulacao(); puxaDaIntencaoECopia(); puxaMarcos(); desenhaHistorico();
-  try { mapaInicia(); mapaAtualiza(false); } catch(e){}
-      if (dados.voos && dados.voos.length) mostraResumoVoo(dados.voos[0]);
+      try { mapaInicia(); } catch(e){}
+      /* desenha o trajeto: primeiro o do voo salvo; se nao houver, o da gravacao atual */
+      var ultimo = (dados.voos && dados.voos.length) ? dados.voos[0] : null;
+      try {
+        if (ultimo && ultimo.trajeto && ultimo.trajeto.pts && ultimo.trajeto.pts.length > 1){
+          mapaDoVooSalvo(ultimo);
+        } else {
+          mapaAtualiza(true);
+        }
+      } catch(e){}
+      if (ultimo) mostraResumoVoo(ultimo);
       else mostraResumoVoo(null);
     } catch(e){}
   }
