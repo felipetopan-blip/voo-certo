@@ -339,6 +339,21 @@
            style="width:100%;max-width:350px;display:block;margin:0 auto">
     </div>
 
+    <div class="card" style="text-align:center;padding:14px 12px">
+      <div style="display:flex;justify-content:space-around;gap:8px">
+        <div>
+          <div class="muted" style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase">Zulu</div>
+          <div id="relZulu" style="font-size:34px;font-weight:800;font-variant-numeric:tabular-nums">--:--</div>
+          <div id="relZuluData" class="muted" style="font-size:12px">—</div>
+        </div>
+        <div>
+          <div class="muted" style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase">Local</div>
+          <div id="relLocal" style="font-size:34px;font-weight:800;font-variant-numeric:tabular-nums">--:--</div>
+          <div id="relLocalData" class="muted" style="font-size:12px">—</div>
+        </div>
+      </div>
+    </div>
+
     <div style="display:flex;flex-direction:column;gap:8px">
       <button class="primary" id="iniEditaPiloto" style="min-height:42px;font-size:14px;font-weight:700">Cadastro do piloto</button>
       <button class="primary" id="iniEditaAero" style="min-height:42px;font-size:14px;font-weight:700">Cadastro da aeronave</button>
@@ -1417,6 +1432,25 @@ function zonaZulu(){
   return (dados.modoZulu === "local") ? MEU_TZ : "UTC";
 }
 function horaZuluAgora(){ return horaEm(zonaZulu()); }
+
+/* ---------- relogio da tela inicial: Zulu e local ---------- */
+function relogioTique(){
+  var ez = document.getElementById("relZulu");
+  var el = document.getElementById("relLocal");
+  var dz = document.getElementById("relZuluData");
+  var dl = document.getElementById("relLocalData");
+  if (!ez && !el) return;
+  var agora = new Date();
+  try { if (ez) ez.textContent = horaZuluSeg(false); } catch(e){}
+  try { if (el) el.textContent = agora.toLocaleTimeString("pt-BR", { hour:"2-digit", minute:"2-digit" }); } catch(e){}
+  try {
+    if (dz) dz.textContent = dataZuluISO().split("-").reverse().join("/");
+    if (dl) dl.textContent = agora.toLocaleDateString("pt-BR");
+  } catch(e){}
+}
+relogioTique();
+setInterval(relogioTique, 1000);
+
 function horaZuluSeg(comSegundos){
   var z = zonaZulu();
   var op = { timeZone:z, hour:"2-digit", minute:"2-digit" };
