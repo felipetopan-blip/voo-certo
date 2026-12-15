@@ -798,8 +798,10 @@
         <div><span class="rot">Distância</span><b id="trajDist">—</b></div>
       </div>
       <div id="trajMapa" style="width:100%;height:300px;margin-top:10px;border:1px solid var(--line);border-radius:12px;background:#f4f7fb"></div>
-      <canvas id="trajTela" width="600" height="360"
-              style="width:100%;height:auto;margin-top:10px;background:#f4f7fb;border:1px solid var(--line);border-radius:12px"></canvas>
+
+      <div class="btnrow" style="margin-top:12px">
+        <button class="go" id="btCompartilha" onclick="compartilhaVoo()">Compartilhar voo</button>
+      </div>
       <div class="muted" id="trajNota" style="margin-top:8px;font-size:12px"></div>
     </div>
 
@@ -2207,6 +2209,106 @@ function marcoHora(campo){
   return dois(Math.floor(m/60)) + ":" + dois(m%60) + " Z";
 }
 
+
+/* ---------- compartilhar o voo: resumo + trajeto numa imagem ---------- */
+function desenhaCartaoVoo(v){
+  /* monta a imagem do voo realizado: resumo, trajeto e distancia */
+  var W = 1080, H = 1080;
+  var cv = document.createElement("canvas");
+  cv.width = W; cv.height = H;
+  var g = cv.getContext("2d");
+
+  g.fillStyle = "#ffffff"; g.fillRect(0,0,W,H);
+
+  /* faixa do titulo */
+  g.fillStyle = "#0c6fd6"; g.fillRect(0,0,W,150);
+  g.fillStyle = "#ffffff";
+  g.font = "bold 54px sans-serif"; g.textAlign = "left";
+  g.fillText("VOO CERTO", 50, 95);
+
+  var y = 230;
+  g.fillStyle = "#12203a";
+  g.font = "bold 88px sans-serif"; g.textAlign = "center";
+  g.fillText(v.matricula || "— — — — —", W/2, y); y += 70;
+  g.fillStyle = "#5d6b85";
+  g.font = "44px sans-serif";
+  g.fillText((v.de || "????") + " → " + (v.para || "????"), W/2, y); y += 60;
+
+  /* trajeto em vermelho */
+  var pts = (v.trajeto && v.trajeto.pts) ? v.trajeto.pts : [];
+  var mapaY = y + 10, mapaH = 470;
+  g.fillStyle = "#f4f7fb";
+  g.fillRect(50, mapaY, W-100, mapaH);
+  g.strokeStyle = "#cfd8e6"; g.lineWidth = 2;
+  g.strokeRect(50, mapaY, W-100, mapaH);
+
+  if (pts.length > 1){
+    var minLat=pts[0].lat, maxLat=pts[0].lat, minLon=pts[0].lon, maxLon=pts[0].lon;
+    pts.forEach(function(q){
+      if(q.lat<minLat)minLat=q.lat; if(q.lat>maxLat)maxLat=q.lat;
+      if(q.lon<minLon)minLon=q.lon; if(q.lon>maxLon)maxLon=q.lon;
+    });
+    var pad = 60;
+    var spanLat = (maxLat-minLat)||0.002, spanLon = (maxLon-minLon)||0.002;
+    var esc = Math.min((W-100-2*pad)/spanLon, (mapaH-2*pad)/spanLat);
+    var cx = 50 + (W-100 - spanLon*esc)/2, cy = mapaY + (mapaH - spanLat*esc)/2;
+    var xy = function(q){ return [ cx + (q.lon-minLon)*esc, mapaY + mapaH - (cy - mapaY + (q.lat-minLat)*esc) ]; };
+    g.strokeStyle = "#d32f2f"; g.lineWidth = 8; g.lineJoin = "round"; g.beginPath();
+    pts.forEach(function(q,i2){ var z = xy(q); if(i2===0) g.moveTo(z[0],z[1]); else g.lineTo(z[0],z[1]); });
+    g.stroke();
+    var a = xy(pts[0]), b = xy(pts[pts.length-1]);
+    g.fillStyle = "#128a4b"; g.beginPath(); g.arc(a[0],a[1],14,0,Math.PI*2); g.fill();
+    g.fillStyle = "#d32f2f"; g.beginPath(); g.arc(b[0],b[1],14,0,Math.PI*2); g.fill();
+  } else {
+    g.fillStyle = "#8496ad"; g.font = "40px sans-serif"; g.textAlign = "center";
+    g.fillText("Sem trajeto gravado", W/2, mapaY + mapaH/2);
+  }
+
+  /* linhas do resumo */
+  y = mapaY + mapaH + 70;
+  var lin = function(k3, val){
+    g.textAlign = "left";  g.fillStyle = "#5d6b85"; g.font = "36px sans-serif";
+    g.fillText(k3, 60, y);
+    g.textAlign = "right"; g.fillStyle = "#12203a"; g.font = "bold 38px sans-serif";
+    g.fillText(String(val || "—"), W-60, y);
+    g.strokeStyle = "#e3e9f2"; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(60, y+18); g.lineTo(W-60, y+18); g.stroke();
+    y += 62;
+  };
+  lin("Data", v.data);
+  lin("Acionamento", typeof hhmmTxt === "function" ? hhmmTxt(v.acionamento) : v.acionamento);
+  lin("Decolagem", typeof hhmmTxt === "function" ? hhmmTxt(v.decolagem) : v.decolagem);
+  lin("Pouso", typeof hhmmTxt === "function" ? hhmmTxt(v.pouso) : v.pouso);
+  lin("Corte", typeof hhmmTxt === "function" ? hhmmTxt(v.corte) : v.corte);
+  lin("Tempo de voo", typeof minTxt === "function" ? minTxt(duracao(v.decolagem, v.pouso)) : "—");
+  if (v.trajeto && v.trajeto.km) lin("Distancia voada", v.trajeto.km.toFixed(2) + " km (" + (v.trajeto.km/1.852).toFixed(1) + " NM)");
+
+  return cv;
+}
+
+function compartilhaVoo(){
+  /* compartilha o ultimo voo salvo: resumo + trajeto */
+  var v = (dados.voos && dados.voos.length) ? dados.voos[0] : null;
+  if (!v){ toast("Nenhum voo salvo para compartilhar"); return; }
+  var cv;
+  try { cv = desenhaCartaoVoo(v); } catch(e){ toast("Nao consegui montar a imagem"); return; }
+  cv.toBlob(function(blob){
+    if (!blob){ toast("Nao consegui montar a imagem"); return; }
+    var arq = new File([blob], "voo-certo.png", { type:"image/png" });
+    if (navigator.canShare && navigator.canShare({ files:[arq] })){
+      navigator.share({ files:[arq], title:"Voo realizado" }).catch(function(){});
+      return;
+    }
+    /* sem compartilhamento: baixa a imagem e avisa */
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = "voo-certo.png";
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
+    toast("Imagem salva — envie pelo WhatsApp");
+  }, "image/png");
+}
+
 /* ---------- trajeto voado (GPS) ---------- */
 var TRAJ = { gravando:false, watch:null, pontos:[] };
 
@@ -2241,7 +2343,7 @@ function mapaInicia(){
     subdomains: "abc",
     attribution: "&copy; OpenStreetMap, SRTM | &copy; OpenTopoMap (CC-BY-SA)"
   }).addTo(MAPA.obj);
-  MAPA.linha = L.polyline([], { color:"#0c6fd6", weight:4 }).addTo(MAPA.obj);
+  MAPA.linha = L.polyline([], { color:"#d32f2f", weight:6, opacity:0.95 }).addTo(MAPA.obj);
   return true;
 }
 
@@ -2275,32 +2377,7 @@ function mapaDoVooSalvo(v){
 }
 
 function trajDesenha(){
-  var cv = document.getElementById("trajTela");
-  if (!cv) return;
-  var g = cv.getContext("2d");
-  g.clearRect(0,0,cv.width,cv.height);
-  var pts = TRAJ.pontos;
-  if (pts.length < 2){
-    g.fillStyle = "#8496ad"; g.font = "20px sans-serif"; g.textAlign = "center";
-    g.fillText(pts.length ? "1 ponto — siga gravando" : "Sem trajeto gravado", cv.width/2, cv.height/2);
-    return;
-  }
-  var minLat=pts[0].lat, maxLat=pts[0].lat, minLon=pts[0].lon, maxLon=pts[0].lon;
-  pts.forEach(function(p){
-    if(p.lat<minLat)minLat=p.lat; if(p.lat>maxLat)maxLat=p.lat;
-    if(p.lon<minLon)minLon=p.lon; if(p.lon>maxLon)maxLon=p.lon;
-  });
-  var pad = 30;
-  var spanLat = (maxLat-minLat)||0.0005, spanLon = (maxLon-minLon)||0.0005;
-  var esc = Math.min((cv.width-2*pad)/spanLon, (cv.height-2*pad)/spanLat);
-  var cx = (cv.width - spanLon*esc)/2, cy = (cv.height - spanLat*esc)/2;
-  var xy = function(p){ return [ cx + (p.lon-minLon)*esc, cv.height - (cy + (p.lat-minLat)*esc) ]; };
-  g.strokeStyle = "#0c6fd6"; g.lineWidth = 3; g.lineJoin = "round"; g.beginPath();
-  pts.forEach(function(p,i2){ var q = xy(p); if (i2===0) g.moveTo(q[0],q[1]); else g.lineTo(q[0],q[1]); });
-  g.stroke();
-  var a = xy(pts[0]), b = xy(pts[pts.length-1]);
-  g.fillStyle = "#128a4b"; g.beginPath(); g.arc(a[0],a[1],7,0,Math.PI*2); g.fill();
-  g.fillStyle = "#c0392b"; g.beginPath(); g.arc(b[0],b[1],7,0,Math.PI*2); g.fill();
+  /* o trajeto agora e desenhado no mapa (trajMapa) */
 }
 
 function trajConta(){
